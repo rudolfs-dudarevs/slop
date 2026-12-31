@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>How a picture file works</title>
+<link rel="icon" href="data:,">
+<style>
+html,body{height:100%;margin:0}
+body{background:#0d0e10;color:#f4f0e8;font:400 18px/1.4 -apple-system,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;display:grid;place-items:center}
+form{width:min(420px,86vw)}
+h1{font:500 38px/1.15 ui-serif,"New York",Georgia,serif;margin:0 0 30px}
+label{display:block;font-weight:600;margin-bottom:10px}
+div{display:flex;gap:10px}
+input{flex:1;min-width:0;height:50px;border-radius:25px;border:1.5px solid #4a4d52;background:#17191c;color:inherit;font:inherit;padding:0 20px;outline:0}
+input:focus{border-color:#f4f0e8}
+button{height:50px;border-radius:25px;border:0;background:#43dd9c;color:#0d0e10;font:600 17px/1 inherit;font-family:inherit;padding:0 26px;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+p{min-height:26px;margin:16px 0 0;color:#c6c2b8}
+</style>
+</head>
+<body>
+<form id="f"><h1>How a picture file works</h1><label for="w">Password</label><div><input id="w" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus><button id="b">Open</button></div><p id="p" role="status"></p></form>
+<script>
+/* all in a room of its own: the page that is written in later has names of its own */
+(() => {
+const $ = id => document.getElementById(id), tell = t => { $('p').textContent = t; }, KEEP = 'door-word'; let part = 0, waiting = false;
+/* the locked page is fetched at once, so that it is here when the password has been typed */
+const locked = (async () => { const r = await fetch('page.bin?c44c8c31e4e9'); if (!r.ok) throw Error('not found'); const all = new Uint8Array(15151662), s = r.body.getReader(); let n = 0; for (;;) { const { done, value } = await s.read(); if (done) break; all.set(value, n); n += value.length; part = n / all.length; if (waiting) tell(`Loading, ${Math.floor(100 * part)} of 100`); } if (n !== all.length) throw Error('cut short'); return all; })(); locked.catch(() => {});
+async function open(word) { waiting = true; if (part < 1) tell(`Loading, ${Math.floor(100 * part)} of 100`); let all; try { all = await locked; } catch { tell('The page could not be loaded. Is this computer online? Load this page again.'); return false; } finally { waiting = false; } tell('Opening');
+  const S = crypto.subtle, key = await S.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: all.subarray(0, 16), iterations: 600000 }, await S.importKey('raw', new TextEncoder().encode(word), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['decrypt']); let zip; try { zip = await S.decrypt({ name: 'AES-GCM', iv: all.subarray(16, 28) }, key, all.subarray(28)); } catch { return null; }
+  if (!window.DecompressionStream) { tell('This browser is too old for the page. Please use a new Chrome, Edge, Safari or Firefox.'); return false; } const text = await new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); try { sessionStorage.setItem(KEEP, word); } catch { } document.open(); document.write(text); document.close(); return true; }
+$('f').onsubmit = async e => { e.preventDefault(); const w = $('w').value.trim(); if (!w) return tell('Type the password first.'); $('b').disabled = true; const r = await open(w).catch(x => { tell('It did not open: ' + x.message); return false; }); if (r) return; $('b').disabled = false; if (r === null) { tell('That is not the password. Try again.'); $('w').select(); } };
+{ let old = null; try { old = sessionStorage.getItem(KEEP); } catch { } if (old) { $('w').value = old; $('f').requestSubmit(); } }
+})();
+</script>
+</body>
+</html>
